@@ -148,8 +148,16 @@ function renderTrack(data) {
   $('#selected-song-title').textContent = song?.title || 'Track history';
   $('#selected-song-caption').textContent = (song?.artists || []).join(', ') + (song?.artists?.length ? ' · ' : '') + 'Every saved chart position for this playlist song.';
   $('#show-selected-day').hidden = !state.selectedDay;
-  const chartGroups = chartOptions.map((chart) => ({ chart, entries: series.filter((entry) => entry.chartKey === chart.key).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt)) })).filter((group) => group.entries.length);
-  $('#selected-song-charts').innerHTML = chartGroups.map((group) => svgChart(group.entries, group.chart.label)).join('');
+  const chartGroups = chartOptions.flatMap((chart) => {
+    const grouped = new Map();
+    for (const entry of series.filter((item) => item.chartKey === chart.key).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))) {
+      const label = entry.chartLabel || chart.label;
+      if (!grouped.has(label)) grouped.set(label, []);
+      grouped.get(label).push(entry);
+    }
+    return Array.from(grouped, ([label, entries]) => ({ label, entries }));
+  });
+  $('#selected-song-charts').innerHTML = chartGroups.map((group) => svgChart(group.entries, group.label)).join('');
   $('#selected-song-state').textContent = series.length ? series.length + ' saved observations across ' + chartGroups.length + (chartGroups.length === 1 ? ' chart.' : ' charts.') : 'No saved chart history was found for this song.';
   const tableWrap = $('#selected-song-table-wrap');
   tableWrap.hidden = !series.length;

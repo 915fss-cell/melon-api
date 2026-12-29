@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, gte, lt, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { liveFilterSnapshots } from "../db/schema.js";
+import { genieHot100HourlyRanks, liveFilterSnapshots } from "../db/schema.js";
 import { findNearestChartSnapshot } from "./snapshot-selection.js";
 import type { LiveChartKey, LiveChartPosition, LiveFilterData } from "./playlist.js";
 
@@ -294,6 +294,51 @@ export async function getChartHistory(options: ChartHistoryOptions) {
           peakRank: track.peakRanks?.[chartKey] ?? position?.peakRank ?? null,
           officialTime: position?.officialTime ?? null,
         });
+      }
+    }
+  }
+
+  const genieTrack = options.songId
+    ? playlistTracks.find((track) => track.songId === options.songId && track.title.trim().toLocaleUpperCase() === "GENIE")
+    : undefined;
+  if (genieTrack) {
+    const genieRanks = await db
+      .select()
+      .from(genieHot100HourlyRanks)
+      .orderBy(asc(genieHot100HourlyRanks.chartDate), asc(genieHot100HourlyRanks.chartHour));
+    for (const row of genieRanks) {
+      const chartKey: LiveChartKey = row.periodDays === 30 ? "hot100_30" : "hot100_100";
+      if (!charts.includes(chartKey)) continue;
+      const capturedAt = new Date(`${row.chartDate}T${String(row.chartHour).padStart(2, "0")}:00:00+09:00`);
+      if (capturedAt < options.from || capturedAt >= options.toExclusive) continue;
+      entries.push({
+        id: `genie:${row.id}`,
+        snapshotId: row.id,
+        capturedAt: capturedAt.toISOString(),
+        songId: genieTrack.songId,
+        title: genieTrack.title,
+        artists: genieTrack.artists,
+        album: "",
+        imageUrl: "",
+        chartKey,
+        chartLabel: `Genie Hot 100 · ${row.periodDays}d`,
+        rank: row.rank,
+        previousRank: null,
+        rankDelta: null,
+        melonMovement: null,
+        peakRank: null,
+        officialTime: `${String(row.chartHour).padStart(2, "0")}:00 KST`,
+      });
+    }
+    for (const chartKey of ["hot100_30", "hot100_100"] as const) {
+      const genieEntries = entries
+        .filter((entry) => entry.chartLabel.startsWith("Genie ") && entry.chartKey === chartKey)
+        .sort((left, right) => left.capturedAt.localeCompare(right.capturedAt));
+      for (let index = 1; index < genieEntries.length; index += 1) {
+        const previous = genieEntries[index - 1]!;
+        const current = genieEntries[index]!;
+        current.previousRank = previous.rank;
+        current.rankDelta = previous.rank - current.rank;
       }
     }
   }
