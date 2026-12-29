@@ -159,16 +159,13 @@ describe("API foundation", () => {
     expect(page.status).toBe(200);
     const pageText = await page.text();
     expect(pageText).toContain("Chart History — Melon Charts");
-    expect(pageText).toContain('id="snapshot-at"');
-    expect(pageText).toContain('id="playlist-song-select"');
-    expect(pageText).toContain("CHART DATE &amp; TIME · KST");
-    expect(pageText).toContain('id="snapshot-charting"');
-    expect(pageText).toContain('id="track-history-details"');
-    expect(pageText).toContain("MELON MOVEMENT");
-    expect(pageText).toContain("OFFICIAL CHART TIME");
+    expect(pageText).toContain('id="history-calendar-grid"');
+    expect(pageText).toContain('id="playlist-song-list"');
+    expect(pageText).toContain('id="selected-day-panel"');
+    expect(pageText).toContain('id="selected-song-panel"');
     const scriptText = await script.text();
-    expect(scriptText).toContain("/api/playlist/history");
-    expect(scriptText).toContain("renderTrackHistoryRows");
+    expect(scriptText).toContain("/api/playlist/history/calendar");
+    expect(scriptText).toContain("loadSelectedTrack");
     expect(scriptText).toContain("Asia/Seoul");
     expect(styles.headers.get("content-type")).toContain("text/css");
   });
@@ -178,11 +175,13 @@ describe("API foundation", () => {
     const invalidDate = await app.request("/api/playlist/history?from=2026-02-30");
     const unsupportedMarket = await app.request("/api/playlist/history?market=US");
     const invalidSnapshotTime = await app.request("/api/playlist/history?at=not-a-date");
+    const invalidCalendarDate = await app.request("/api/playlist/history?day=2026-02-30");
 
     expect(invalidChart.status).toBe(400);
     expect(invalidDate.status).toBe(400);
     expect(unsupportedMarket.status).toBe(400);
     expect(invalidSnapshotTime.status).toBe(400);
+    expect(invalidCalendarDate.status).toBe(400);
   });
 
   test("uses a consistent not-found error response", async () => {
