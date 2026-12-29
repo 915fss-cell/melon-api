@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { apiError } from "../utils/api-error.js";
-import { getChartHistory, HISTORY_CHARTS } from "../services/chart-history.js";
+import { getChartHistory, getChartHistoryCalendar, HISTORY_CHARTS } from "../services/chart-history.js";
 import type { ChartHistoryOptions } from "../services/chart-history.js";
 import { SNAPSHOT_MATCH_WINDOW_MS } from "../services/snapshot-selection.js";
 
@@ -30,11 +30,24 @@ function defaultRange() {
   return { from, to };
 }
 
+history.get("/calendar", async (c) => {
+  const calendar = await getChartHistoryCalendar();
+  return c.json(calendar, 200, { "Cache-Control": "no-store" });
+});
+
 history.get("/", async (c) => {
   const query = c.req.query();
   const fallback = defaultRange();
-  let from = query.from ? parseDate(query.from) : fallback.from;
-  let to = query.to ? parseDate(query.to) : fallback.to;
+  const selectedDay = query.day ? parseDate(query.day) : null;
+  if (query.day && !selectedDay) {
+    return apiError(c, 400, "INVALID_DATE", "Day must use the YYYY-MM-DD format.");
+  }
+  let from = selectedDay
+    ? new Date(selectedDay.getTime() - 9 * 60 * 60 * 1000)
+    : query.from ? parseDate(query.from) : fallback.from;
+  let to = selectedDay
+    ? new Date(selectedDay.getTime() + 15 * 60 * 60 * 1000)
+    : query.to ? parseDate(query.to) : fallback.to;
   const selectedAt = query.at ? new Date(query.at) : null;
   if (query.at && (!selectedAt || Number.isNaN(selectedAt.getTime()) || selectedAt.toISOString() !== query.at)) {
     return apiError(c, 400, "INVALID_SNAPSHOT_TIME", "Snapshot time must be a valid ISO date-time.");
@@ -85,7 +98,7 @@ history.get("/", async (c) => {
 
   const toExclusive = new Date(to);
   if (selectedAt) toExclusive.setTime(toExclusive.getTime() + 1);
-  else toExclusive.setUTCDate(toExclusive.getUTCDate() + 1);
+  else if (!selectedDay) toExclusive.setUTCDate(toExclusive.getUTCDate() + 1);
   const data = await getChartHistory({
     from,
     toExclusive,

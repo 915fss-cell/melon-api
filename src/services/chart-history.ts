@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, lt, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, lt, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { liveFilterSnapshots } from "../db/schema.js";
 import { findNearestChartSnapshot } from "./snapshot-selection.js";
@@ -17,6 +17,21 @@ const chartKeys = HISTORY_CHARTS.map((chart) => chart.key);
 const snapshotPageSize = 500;
 const playlistId = "529294115";
 type RankMovement = LiveChartPosition["movement"];
+
+export async function getChartHistoryCalendar() {
+  const dateExpression = sql<string>`to_char(${liveFilterSnapshots.capturedAt} AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD')`;
+  const rows = await db
+    .select({ date: dateExpression, snapshotCount: count() })
+    .from(liveFilterSnapshots)
+    .where(eq(liveFilterSnapshots.playlistId, playlistId))
+    .groupBy(dateExpression)
+    .orderBy(dateExpression);
+
+  return {
+    dates: rows.map(({ date, snapshotCount }) => ({ date, snapshotCount })),
+    latestDate: rows.length ? rows[rows.length - 1]!.date : null,
+  };
+}
 
 type Snapshot = {
   id: number;
