@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, gte, lt, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { genieHot100HourlyRanks, liveFilterSnapshots } from "../db/schema.js";
+import { genieDailyChartRanks, genieHot100HourlyRanks, liveFilterSnapshots } from "../db/schema.js";
 import { findNearestChartSnapshot } from "./snapshot-selection.js";
 import type { LiveChartKey, LiveChartPosition, LiveFilterData } from "./playlist.js";
 
@@ -330,7 +330,37 @@ export async function getChartHistory(options: ChartHistoryOptions) {
         officialTime: `${String(row.chartHour).padStart(2, "0")}:00 KST`,
       });
     }
-    for (const chartKey of ["hot100_30", "hot100_100"] as const) {
+    if (charts.includes("day")) {
+      const dailyRanks = await db
+        .select()
+        .from(genieDailyChartRanks)
+        .orderBy(asc(genieDailyChartRanks.chartDate));
+      const fromDateKst = new Date(options.from.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const toDateKst = new Date(options.toExclusive.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      for (const row of dailyRanks) {
+        if (row.chartDate < fromDateKst || row.chartDate >= toDateKst) continue;
+        const capturedAt = new Date(`${row.chartDate}T00:00:00+09:00`);
+        entries.push({
+          id: `genie-daily:${row.id}`,
+          snapshotId: row.id,
+          capturedAt: capturedAt.toISOString(),
+          songId: genieTrack.songId,
+          title: genieTrack.title,
+          artists: genieTrack.artists,
+          album: "",
+          imageUrl: "",
+          chartKey: "day",
+          chartLabel: "Genie Daily",
+          rank: row.rank,
+          previousRank: null,
+          rankDelta: null,
+          melonMovement: null,
+          peakRank: null,
+          officialTime: row.chartDate,
+        });
+      }
+    }
+    for (const chartKey of ["day", "hot100_30", "hot100_100"] as const) {
       const genieEntries = entries
         .filter((entry) => entry.chartLabel.startsWith("Genie ") && entry.chartKey === chartKey)
         .sort((left, right) => left.capturedAt.localeCompare(right.capturedAt));

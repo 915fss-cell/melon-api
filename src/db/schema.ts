@@ -11,6 +11,18 @@ import {
 } from "drizzle-orm/pg-core";
 import type { LiveFilterData } from "../services/playlist.js";
 
+export const genieDailyChartRanks = pgTable(
+  "genie_daily_chart_ranks",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    chartDate: date("chart_date", { mode: "string" }).notNull(),
+    rank: smallint("rank").notNull(),
+    sourceImage: text("source_image").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("genie_daily_chart_ranks_chart_date_unique").on(table.chartDate)],
+);
+
 export const genieHot100HourlyRanks = pgTable(
   "genie_hot100_hourly_ranks",
   {
