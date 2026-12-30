@@ -16,6 +16,7 @@ const state = {
   month: todayString.slice(0, 7),
   selectedDay: params.get('date') || '',
   selectedTrack: params.get('track') || '',
+  selectedDayChart: chartOptions.some((chart) => chart.key === params.get('dayChart')) ? params.get('dayChart') : chartOptions[0].key,
   dayPage: 1,
   pageCount: 1,
   requestId: 0,
@@ -40,8 +41,10 @@ function syncUrl() {
   const url = new URL(location.href);
   url.searchParams.delete('date');
   url.searchParams.delete('track');
+  url.searchParams.delete('dayChart');
   if (state.selectedDay) url.searchParams.set('date', state.selectedDay);
   if (state.selectedTrack) url.searchParams.set('track', state.selectedTrack);
+  if (state.selectedDay) url.searchParams.set('dayChart', state.selectedDayChart);
   history.replaceState({}, '', url.pathname + url.search);
 }
 async function requestJson(url) {
@@ -50,8 +53,8 @@ async function requestJson(url) {
   if (!response.ok) throw new Error(data?.error?.message || 'Could not load saved chart history.');
   return data;
 }
-function historyUrl(from, to, track, page, day) {
-  const query = new URLSearchParams({ chart: 'all', market: 'KR', sort: 'date_asc', page: String(page || 1), pageSize: '100' });
+function historyUrl(from, to, track, page, day, chart = 'all') {
+  const query = new URLSearchParams({ chart, market: 'KR', sort: 'date_asc', page: String(page || 1), pageSize: '100' });
   if (day) query.set('day', day);
   else { query.set('from', from); query.set('to', to); }
   if (track) query.set('track', track);
@@ -114,20 +117,18 @@ function setActivePanel(panel) {
 }
 function renderDay(data) {
   setActivePanel('day');
+  const selectedChart = chartOptions.find((chart) => chart.key === state.selectedDayChart) || chartOptions[0];
   $('#selected-day-title').textContent = formatDate(state.selectedDay + 'T12:00:00+09:00', { year: 'numeric', month: 'long', day: 'numeric' });
-  $('#selected-day-caption').textContent = 'Every available chart position captured on this day · Korea Standard Time.';
+  $('#selected-day-caption').textContent = selectedChart.label + ' positions captured on this day · Korea Standard Time.';
   const dayCounts = state.dates.get(state.selectedDay) || { snapshotCount: 0, manualEntryCount: 0 };
   const snapshotCount = dayCounts.snapshotCount || 0;
   $('#selected-day-total').textContent = data.total + ' ranked positions' + (snapshotCount ? ' · ' + snapshotCount + (snapshotCount === 1 ? ' live snapshot' : ' live snapshots') : '');
+  $('#selected-day-chart-list').innerHTML = chartOptions.map((chart) => '<button type="button" data-day-chart="' + chart.key + '" aria-pressed="' + (chart.key === state.selectedDayChart) + '">' + escapeHtml(chart.label) + '</button>').join('');
   const rows = data.rows || [];
   const hasRows = rows.length > 0;
   $('#selected-day-table-wrap').hidden = !hasRows;
-  $('#selected-day-state').textContent = hasRows ? '' : dayCounts.manualEntryCount
-    ? 'Manual chart entries are recorded on this day, but none match the selected history filters.'
-    : snapshotCount
-      ? snapshotCount + ' snapshots were saved on this day, but none include ranked chart positions.'
-      : 'No chart positions were saved on this date.';
-  $('#selected-day-rows').innerHTML = rows.map((row) => '<tr><td><strong>' + escapeHtml(formatDate(row.capturedAt, { hour: 'numeric', minute: '2-digit' })) + '</strong><span>KST</span></td><td>' + escapeHtml(row.chartLabel) + '</td><td><strong class="history-data-rank">#' + escapeHtml(row.rank) + '</strong></td><td><button class="day-song-link" type="button" data-song-id="' + escapeHtml(row.songId) + '"><strong>' + escapeHtml(row.title || 'Untitled track') + '</strong><span>' + escapeHtml((row.artists || []).join(', ') || 'Artist not listed') + '</span></button></td></tr>').join('');
+  $('#selected-day-state').textContent = hasRows ? '' : 'No ranked positions were saved for ' + selectedChart.label + ' on this date.';
+  $('#selected-day-rows').innerHTML = rows.map((row) => '<tr><td><strong>' + escapeHtml(formatDate(row.capturedAt, { hour: 'numeric', minute: '2-digit' })) + '</strong><span>KST</span></td><td><strong class="history-data-rank">#' + escapeHtml(row.rank) + '</strong></td><td><button class="day-song-link" type="button" data-song-id="' + escapeHtml(row.songId) + '"><strong>' + escapeHtml(row.title || 'Untitled track') + '</strong><span>' + escapeHtml((row.artists || []).join(', ') || 'Artist not listed') + '</span></button></td></tr>').join('');
   const pagination = $('#selected-day-pagination');
   pagination.hidden = !hasRows || data.pageCount <= 1;
   $('#selected-day-page-status').textContent = 'Page ' + data.page + ' of ' + Math.max(1, data.pageCount);
@@ -193,7 +194,7 @@ async function loadSelectedDay(page) {
   $('#selected-day-state').textContent = 'Loading saved chart positions…';
   $('#selected-day-table-wrap').hidden = true;
   try {
-    const data = await requestJson(historyUrl('', '', '', state.dayPage, state.selectedDay));
+    const data = await requestJson(historyUrl('', '', '', state.dayPage, state.selectedDay, state.selectedDayChart));
     if (requestId !== state.requestId) return;
     state.songs = Array.isArray(data.playlistTracks) ? data.playlistTracks : state.songs;
     renderSongs();
@@ -280,6 +281,12 @@ function handleSongSelection(event) {
 }
 $('#playlist-song-list').addEventListener('click', handleSongSelection);
 $('#selected-day-rows').addEventListener('click', handleSongSelection);
+$('#selected-day-chart-list').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-day-chart]');
+  if (!button || !chartOptions.some((chart) => chart.key === button.dataset.dayChart)) return;
+  state.selectedDayChart = button.dataset.dayChart;
+  loadSelectedDay(1);
+});
 $('#playlist-search').addEventListener('input', () => {
   window.clearTimeout(state.searchTimer);
   state.searchTimer = window.setTimeout(renderSongs, 120);

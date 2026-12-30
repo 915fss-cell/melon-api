@@ -74,9 +74,10 @@ export const historyPage = `<!doctype html>
                   <span id="selected-day-total" class="detail-total"></span>
                 </div>
                 <div id="selected-day-state" class="history-detail-state" role="status" aria-live="polite"></div>
-                <div id="selected-day-table-wrap" class="history-data-table-wrap" role="region" aria-label="Chart positions saved on the selected date" tabindex="0" hidden>
+                <nav id="selected-day-chart-list" class="selected-day-chart-list" aria-label="Choose a chart"></nav>
+                <div id="selected-day-table-wrap" class="history-data-table-wrap" role="region" aria-label="Positions in the selected chart on the selected date" tabindex="0" hidden>
                   <table class="history-data-table">
-                    <thead><tr><th scope="col">CAPTURED</th><th scope="col">CHART</th><th scope="col">RANK</th><th scope="col">SONG / ARTIST</th></tr></thead>
+                    <thead><tr><th scope="col">CAPTURED</th><th scope="col">RANK</th><th scope="col">SONG / ARTIST</th></tr></thead>
                     <tbody id="selected-day-rows"></tbody>
                   </table>
                 </div>
