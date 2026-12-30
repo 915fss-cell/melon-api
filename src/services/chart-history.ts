@@ -28,7 +28,12 @@ export async function getChartHistoryCalendar() {
   const rows = await db
     .select({ date: dateExpression, snapshotCount: count() })
     .from(liveFilterSnapshots)
-    .where(eq(liveFilterSnapshots.playlistId, playlistId))
+    .where(
+      and(
+        eq(liveFilterSnapshots.playlistId, playlistId),
+        sql`jsonb_path_exists(${liveFilterSnapshots.payload}, '$.tracks[*].positions.* ? (@.rank like_regex "^[1-9][0-9]*$")')`,
+      ),
+    )
     .groupBy(dateExpression)
     .orderBy(dateExpression);
 
