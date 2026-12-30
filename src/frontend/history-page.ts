@@ -74,7 +74,7 @@ export const historyPage = `<!doctype html>
                   <span id="selected-day-total" class="detail-total"></span>
                 </div>
                 <div id="selected-day-state" class="history-detail-state" role="status" aria-live="polite"></div>
-                <nav id="selected-day-chart-list" class="selected-day-chart-list" aria-label="Choose a chart"></nav>
+                <nav id="selected-day-chart-list" class="history-chart-picker" aria-label="Choose a chart"></nav>
                 <div id="selected-day-table-wrap" class="history-data-table-wrap" role="region" aria-label="Positions in the selected chart on the selected date" tabindex="0" hidden>
                   <table class="history-data-table">
                     <thead><tr><th scope="col">CAPTURED</th><th scope="col">RANK</th><th scope="col">SONG / ARTIST</th></tr></thead>
@@ -93,10 +93,11 @@ export const historyPage = `<!doctype html>
                   <button id="show-selected-day" class="return-day-button" type="button" hidden>Return to selected day</button>
                 </div>
                 <div id="selected-song-state" class="history-detail-state" role="status" aria-live="polite"></div>
+                <nav id="selected-song-chart-list" class="history-chart-picker" aria-label="Choose a chart"></nav>
                 <div id="selected-song-charts" class="history-track-charts"></div>
-                <div id="selected-song-table-wrap" class="history-data-table-wrap" role="region" aria-label="All saved chart positions for this song" tabindex="0" hidden>
+                <div id="selected-song-table-wrap" class="history-data-table-wrap" role="region" aria-label="Positions in the selected chart for this song" tabindex="0" hidden>
                   <table class="history-data-table">
-                    <thead><tr><th scope="col">CAPTURED · KST</th><th scope="col">CHART</th><th scope="col">RANK</th><th scope="col">CHANGE</th><th scope="col">OFFICIAL TIME</th></tr></thead>
+                    <thead><tr><th scope="col">CAPTURED · KST</th><th scope="col">RANK</th><th scope="col">CHANGE</th><th scope="col">OFFICIAL TIME</th></tr></thead>
                     <tbody id="selected-song-rows"></tbody>
                   </table>
                 </div>

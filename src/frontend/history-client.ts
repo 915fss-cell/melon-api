@@ -17,6 +17,7 @@ const state = {
   selectedDay: params.get('date') || '',
   selectedTrack: params.get('track') || '',
   selectedDayChart: chartOptions.some((chart) => chart.key === params.get('dayChart')) ? params.get('dayChart') : chartOptions[0].key,
+  selectedTrackChart: chartOptions.some((chart) => chart.key === params.get('trackChart')) ? params.get('trackChart') : chartOptions[0].key,
   dayPage: 1,
   pageCount: 1,
   requestId: 0,
@@ -42,9 +43,11 @@ function syncUrl() {
   url.searchParams.delete('date');
   url.searchParams.delete('track');
   url.searchParams.delete('dayChart');
+  url.searchParams.delete('trackChart');
   if (state.selectedDay) url.searchParams.set('date', state.selectedDay);
   if (state.selectedTrack) url.searchParams.set('track', state.selectedTrack);
   if (state.selectedDay) url.searchParams.set('dayChart', state.selectedDayChart);
+  if (state.selectedTrack) url.searchParams.set('trackChart', state.selectedTrackChart);
   history.replaceState({}, '', url.pathname + url.search);
 }
 async function requestJson(url) {
@@ -155,27 +158,24 @@ function renderTrack(data) {
   setActivePanel('track');
   const song = state.songs.find((item) => item.songId === state.selectedTrack) || (data.trackSeries || [])[0];
   const series = Array.isArray(data.trackSeries) ? data.trackSeries : [];
+  const selectedChart = chartOptions.find((chart) => chart.key === state.selectedTrackChart) || chartOptions[0];
+  const selectedSeries = series.filter((entry) => entry.chartKey === selectedChart.key);
   $('#selected-song-title').textContent = song?.title || 'Track history';
-  $('#selected-song-caption').textContent = (song?.artists || []).join(', ') + (song?.artists?.length ? ' · ' : '') + 'Every saved chart position for this playlist song.';
+  $('#selected-song-caption').textContent = (song?.artists || []).join(', ') + (song?.artists?.length ? ' · ' : '') + selectedChart.label + ' history.';
   $('#show-selected-day').hidden = !state.selectedDay;
-  const chartGroups = chartOptions.flatMap((chart) => {
-    const grouped = new Map();
-    for (const entry of series.filter((item) => item.chartKey === chart.key).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt))) {
-      const label = entry.chartLabel || chart.label;
-      if (!grouped.has(label)) grouped.set(label, []);
-      grouped.get(label).push(entry);
-    }
-    return Array.from(grouped, ([label, entries]) => ({ label, entries }));
-  });
-  $('#selected-song-charts').innerHTML = chartGroups.map((group) => svgChart(group.entries, group.label)).join('');
-  $('#selected-song-state').textContent = series.length ? series.length + ' saved observations across ' + chartGroups.length + (chartGroups.length === 1 ? ' chart.' : ' charts.') : 'No saved chart history was found for this song.';
+  $('#selected-song-chart-list').innerHTML = chartOptions.map((chart) => '<button type="button" data-track-chart="' + chart.key + '" aria-pressed="' + (chart.key === state.selectedTrackChart) + '">' + escapeHtml(chart.label) + '</button>').join('');
+  const chartEntries = [...selectedSeries].sort((left, right) => left.capturedAt.localeCompare(right.capturedAt));
+  $('#selected-song-charts').innerHTML = chartEntries.length ? svgChart(chartEntries, selectedChart.label) : '';
+  $('#selected-song-state').textContent = selectedSeries.length
+    ? selectedSeries.length + ' saved observations in ' + selectedChart.label + '.'
+    : 'No saved chart history was found for this song in ' + selectedChart.label + '.';
   const tableWrap = $('#selected-song-table-wrap');
-  tableWrap.hidden = !series.length;
-  const rows = [...series].sort((a, b) => b.capturedAt.localeCompare(a.capturedAt) || a.rank - b.rank);
+  tableWrap.hidden = !selectedSeries.length;
+  const rows = [...selectedSeries].sort((a, b) => b.capturedAt.localeCompare(a.capturedAt) || a.rank - b.rank);
   $('#selected-song-rows').innerHTML = rows.map((entry) => {
     const delta = entry.rankDelta === null ? '—' : entry.rankDelta > 0 ? '↑ ' + entry.rankDelta : entry.rankDelta < 0 ? '↓ ' + Math.abs(entry.rankDelta) : '—';
     const cls = entry.rankDelta > 0 ? 'is-up' : entry.rankDelta < 0 ? 'is-down' : '';
-    return '<tr><td><strong>' + escapeHtml(formatDate(entry.capturedAt)) + '</strong><span>' + escapeHtml(formatDate(entry.capturedAt, { hour: 'numeric', minute: '2-digit' })) + '</span></td><td>' + escapeHtml(entry.chartLabel) + '</td><td><strong class="history-data-rank">#' + escapeHtml(entry.rank) + '</strong></td><td><span class="history-rank-change ' + cls + '">' + escapeHtml(delta) + '</span></td><td>' + escapeHtml(entry.officialTime || 'Not recorded') + '</td></tr>';
+    return '<tr><td><strong>' + escapeHtml(formatDate(entry.capturedAt)) + '</strong><span>' + escapeHtml(formatDate(entry.capturedAt, { hour: 'numeric', minute: '2-digit' })) + '</span></td><td><strong class="history-data-rank">#' + escapeHtml(entry.rank) + '</strong></td><td><span class="history-rank-change ' + cls + '">' + escapeHtml(delta) + '</span></td><td>' + escapeHtml(entry.officialTime || 'Not recorded') + '</td></tr>';
   }).join('');
 }
 async function loadPlaylistSongs() {
@@ -209,10 +209,11 @@ async function loadSelectedTrack() {
   const requestId = ++state.requestId;
   syncUrl();
   setActivePanel('track');
-  $('#selected-song-state').textContent = 'Loading this song’s chart history…';
+  $('#selected-song-state').textContent = 'Loading this song’s ' + (chartOptions.find((chart) => chart.key === state.selectedTrackChart)?.label || 'chart') + ' history…';
+  $('#selected-song-charts').innerHTML = '';
   $('#selected-song-table-wrap').hidden = true;
   try {
-    const data = await requestJson(historyUrl('2000-01-01', todayString, state.selectedTrack, 1));
+    const data = await requestJson(historyUrl('2000-01-01', todayString, state.selectedTrack, 1, '', state.selectedTrackChart));
     if (requestId !== state.requestId) return;
     state.songs = Array.isArray(data.playlistTracks) ? data.playlistTracks : state.songs;
     renderSongs();
@@ -286,6 +287,12 @@ $('#selected-day-chart-list').addEventListener('click', (event) => {
   if (!button || !chartOptions.some((chart) => chart.key === button.dataset.dayChart)) return;
   state.selectedDayChart = button.dataset.dayChart;
   loadSelectedDay(1);
+});
+$('#selected-song-chart-list').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-track-chart]');
+  if (!button || !chartOptions.some((chart) => chart.key === button.dataset.trackChart)) return;
+  state.selectedTrackChart = button.dataset.trackChart;
+  loadSelectedTrack();
 });
 $('#playlist-search').addEventListener('input', () => {
   window.clearTimeout(state.searchTimer);
