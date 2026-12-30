@@ -34,6 +34,11 @@ function formatDate(value, options) {
   if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat(undefined, { timeZone: 'Asia/Seoul', ...(options || { year: 'numeric', month: 'short', day: 'numeric' }) }).format(date);
 }
+function chartPointDetails(entry, label) {
+  const capturedAt = formatDate(entry.capturedAt, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const change = entry.rankDelta == null ? 'No previous saved rank' : entry.rankDelta > 0 ? 'Up ' + entry.rankDelta + ' places' : entry.rankDelta < 0 ? 'Down ' + Math.abs(entry.rankDelta) + ' places' : 'No rank change';
+  return label + '\\n' + capturedAt + ' KST · Rank #' + entry.rank + '\\n' + change + '\\nOfficial time: ' + (entry.officialTime || 'Not recorded');
+}
 function monthDate(value) {
   const parts = value.split('-').map(Number);
   return new Date(parts[0], parts[1] - 1, 1);
@@ -151,8 +156,36 @@ function svgChart(entries, label) {
     const y = top + (rank - 1) / (maxRank - 1) * plotHeight;
     return '<line class="history-chart-gridline" x1="' + left + '" y1="' + y.toFixed(1) + '" x2="' + (width - right) + '" y2="' + y.toFixed(1) + '"></line><text x="2" y="' + (y + 3).toFixed(1) + '">#' + rank + '</text>';
   }).join('');
-  const dots = points.map((item, index) => '<circle cx="' + item.x.toFixed(1) + '" cy="' + item.y.toFixed(1) + '" r="3.5"><title>' + escapeHtml(formatDate(entries[index].capturedAt)) + ' · #' + entries[index].rank + '</title></circle>').join('');
-  return '<section class="history-track-chart"><div class="history-track-chart-heading"><h3>' + escapeHtml(label) + '</h3><span>' + entries.length + (entries.length === 1 ? ' point' : ' points') + '</span></div><svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="' + escapeHtml(label) + ' rank history, ' + entries.length + ' saved observations">' + grid + '<path class="history-chart-line" d="' + path + '"></path>' + dots + '<text x="' + left + '" y="' + (height - 8) + '">' + escapeHtml(formatDate(entries[0].capturedAt, { month: 'short', day: 'numeric', year: '2-digit' })) + '</text><text text-anchor="end" x="' + (width - right) + '" y="' + (height - 8) + '">' + escapeHtml(formatDate(entries[entries.length - 1].capturedAt, { month: 'short', day: 'numeric', year: '2-digit' })) + '</text></svg></section>';
+  const dots = points.map((item, index) => {
+    const details = chartPointDetails(entries[index], label);
+    return '<circle class="history-chart-point" data-chart-index="' + index + '" data-tooltip="' + escapeHtml(details) + '" cx="' + item.x.toFixed(1) + '" cy="' + item.y.toFixed(1) + '" r="3.5"><title>' + escapeHtml(details) + '</title></circle>';
+  }).join('');
+  const keyboardLabel = label + ' rank history with ' + entries.length + ' saved observations. Focus the chart and use the left and right arrow keys to inspect each point.';
+  return '<section class="history-track-chart"><div class="history-track-chart-heading"><h3>' + escapeHtml(label) + '</h3><span>' + entries.length + (entries.length === 1 ? ' point' : ' points') + '</span></div><svg class="history-rank-chart" viewBox="0 0 ' + width + ' ' + height + '" tabindex="0" role="application" aria-label="' + escapeHtml(keyboardLabel) + '" data-active-point="-1">' + grid + '<path class="history-chart-line" d="' + path + '"></path>' + dots + '<text x="' + left + '" y="' + (height - 8) + '">' + escapeHtml(formatDate(entries[0].capturedAt, { month: 'short', day: 'numeric', year: '2-digit' })) + '</text><text text-anchor="end" x="' + (width - right) + '" y="' + (height - 8) + '">' + escapeHtml(formatDate(entries[entries.length - 1].capturedAt, { month: 'short', day: 'numeric', year: '2-digit' })) + '</text></svg><div class="history-chart-tooltip" role="status" aria-live="polite" hidden></div></section>';
+}
+function showChartTooltip(svg, index) {
+  const point = svg.querySelector('[data-chart-index="' + index + '"]');
+  const chart = svg.closest('.history-track-chart');
+  const tooltip = chart?.querySelector('.history-chart-tooltip');
+  const matrix = svg.getScreenCTM();
+  if (!point || !chart || !tooltip || !matrix) return;
+  if (tooltip.textContent !== point.dataset.tooltip) tooltip.textContent = point.dataset.tooltip;
+  tooltip.hidden = false;
+  const svgPoint = svg.createSVGPoint();
+  svgPoint.x = Number(point.getAttribute('cx'));
+  svgPoint.y = Number(point.getAttribute('cy'));
+  const screenPoint = svgPoint.matrixTransform(matrix);
+  const chartRect = chart.getBoundingClientRect();
+  const halfTooltip = tooltip.offsetWidth / 2;
+  const left = Math.max(halfTooltip + 8, Math.min(screenPoint.x - chartRect.left, chart.clientWidth - halfTooltip - 8));
+  const top = Math.max(54, screenPoint.y - chartRect.top - 10);
+  tooltip.style.left = left + 'px';
+  tooltip.style.top = top + 'px';
+  svg.dataset.activePoint = String(index);
+}
+function hideChartTooltip(svg) {
+  const tooltip = svg.closest('.history-track-chart')?.querySelector('.history-chart-tooltip');
+  if (tooltip) tooltip.hidden = true;
 }
 function renderTrack(data) {
   setActivePanel('track');
@@ -293,6 +326,46 @@ $('#selected-song-chart-list').addEventListener('click', (event) => {
   if (!button || !chartOptions.some((chart) => chart.key === button.dataset.trackChart)) return;
   state.selectedTrackChart = button.dataset.trackChart;
   loadSelectedTrack();
+});
+const chartContainer = $('#selected-song-charts');
+chartContainer.addEventListener('pointermove', (event) => {
+  const svg = event.target.closest?.('svg.history-rank-chart');
+  if (!svg) {
+    chartContainer.querySelectorAll('svg.history-rank-chart').forEach(hideChartTooltip);
+    return;
+  }
+  const matrix = svg.getScreenCTM();
+  if (!matrix) return;
+  const nearest = [...svg.querySelectorAll('[data-chart-index]')].reduce((best, point) => {
+    const pointPosition = svg.createSVGPoint();
+    pointPosition.x = Number(point.getAttribute('cx'));
+    pointPosition.y = Number(point.getAttribute('cy'));
+    const screenPosition = pointPosition.matrixTransform(matrix);
+    const screenDistance = Math.hypot(screenPosition.x - event.clientX, screenPosition.y - event.clientY);
+    return screenDistance < best.distance ? { index: Number(point.dataset.chartIndex), distance: screenDistance } : best;
+  }, { index: -1, distance: Infinity });
+  if (nearest.distance <= 20) showChartTooltip(svg, nearest.index);
+  else hideChartTooltip(svg);
+});
+chartContainer.addEventListener('pointerleave', () => chartContainer.querySelectorAll('svg.history-rank-chart').forEach(hideChartTooltip));
+chartContainer.addEventListener('focusin', (event) => {
+  const svg = event.target.closest?.('svg.history-rank-chart');
+  if (!svg) return;
+  const lastIndex = svg.querySelectorAll('[data-chart-index]').length - 1;
+  showChartTooltip(svg, Number(svg.dataset.activePoint) < 0 ? lastIndex : Number(svg.dataset.activePoint));
+});
+chartContainer.addEventListener('focusout', (event) => {
+  const svg = event.target.closest?.('svg.history-rank-chart');
+  if (svg && !svg.contains(event.relatedTarget)) hideChartTooltip(svg);
+});
+chartContainer.addEventListener('keydown', (event) => {
+  const svg = event.target.closest?.('svg.history-rank-chart');
+  if (!svg || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  event.preventDefault();
+  const lastIndex = svg.querySelectorAll('[data-chart-index]').length - 1;
+  const currentIndex = Number(svg.dataset.activePoint);
+  const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? lastIndex : Math.max(0, Math.min(lastIndex, currentIndex + (event.key === 'ArrowLeft' ? -1 : 1)));
+  showChartTooltip(svg, nextIndex);
 });
 $('#playlist-search').addEventListener('input', () => {
   window.clearTimeout(state.searchTimer);
