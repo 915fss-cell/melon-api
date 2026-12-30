@@ -369,7 +369,7 @@ export async function getChartHistory(options: ChartHistoryOptions) {
         album: "",
         imageUrl: "",
         chartKey: "day",
-        chartLabel: "No Problem Daily",
+        chartLabel: "Daily",
         rank: row.rank,
         previousRank: null,
         rankDelta: null,
@@ -379,7 +379,7 @@ export async function getChartHistory(options: ChartHistoryOptions) {
       });
     }
     const noProblemDailyEntries = entries
-      .filter((entry) => entry.chartLabel === "No Problem Daily")
+      .filter((entry) => entry.chartLabel === "Daily")
       .sort((left, right) => left.capturedAt.localeCompare(right.capturedAt));
     for (let index = 1; index < noProblemDailyEntries.length; index += 1) {
       const previous = noProblemDailyEntries[index - 1]!;
