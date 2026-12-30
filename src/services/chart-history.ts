@@ -304,8 +304,7 @@ export async function getChartHistory(options: ChartHistoryOptions) {
   const noProblemTrack = options.songId
     ? playlistTracks.find((track) =>
         track.songId === options.songId &&
-        /\bNO PROBLEM\b/i.test(track.title) &&
-        /\bFELIX\b/i.test(track.title),
+        /\bNO PROBLEM\b/i.test(track.title),
       )
     : undefined;
   if (genieTrack) {
