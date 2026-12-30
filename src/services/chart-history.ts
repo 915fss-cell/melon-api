@@ -111,6 +111,7 @@ export interface ChartHistoryOptions {
   pageSize: number;
   snapshotMode?: boolean;
   snapshotAt?: Date;
+  includeManualEntries?: boolean;
 }
 
 function pairKey(songId: string, chartKey: LiveChartKey): string {
@@ -298,6 +299,113 @@ export async function getChartHistory(options: ChartHistoryOptions) {
     : options.from;
   const lastRanks = await readPriorRanks(priorRanksFrom, targetPairs);
   const entries: ChartHistoryEntry[] = [];
+
+  if (options.includeManualEntries && !options.songId) {
+    const fromDateKst = new Date(options.from.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const toDateKst = new Date(options.toExclusive.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const [genieDailyRows, genieHourlyRows, trackDailyRows] = await Promise.all([
+      db.select().from(genieDailyChartRanks).where(and(
+        gte(genieDailyChartRanks.chartDate, fromDateKst),
+        lt(genieDailyChartRanks.chartDate, toDateKst),
+        gt(genieDailyChartRanks.rank, 0),
+      )),
+      db.select().from(genieHot100HourlyRanks).where(and(
+        gte(genieHot100HourlyRanks.chartDate, fromDateKst),
+        lt(genieHot100HourlyRanks.chartDate, toDateKst),
+        gt(genieHot100HourlyRanks.rank, 0),
+      )),
+      db.select().from(trackDailyChartRanks).where(and(
+        gte(trackDailyChartRanks.chartDate, fromDateKst),
+        lt(trackDailyChartRanks.chartDate, toDateKst),
+        gt(trackDailyChartRanks.rank, 0),
+      )),
+    ]);
+    const tracksById = new Map(playlistTracks.map((track) => [track.songId, track]));
+    const genieTrack = playlistTracks.find((track) => track.title.trim().toLocaleUpperCase() === "GENIE")
+      ?? { songId: "", title: "GENIE", artists: [] };
+    const noProblemTrack = playlistTracks.find((track) => /\bNO PROBLEM\b/i.test(track.title))
+      ?? { songId: "", title: "No Problem", artists: [] };
+
+    for (const row of genieHourlyRows) {
+      const track = row.songId ? tracksById.get(row.songId) ?? {
+        songId: row.songId,
+        title: "Untitled track",
+        artists: [],
+      } : genieTrack;
+      const chartKey: LiveChartKey = row.periodDays === 30 ? "hot100_30" : "hot100_100";
+      if (!charts.includes(chartKey)) continue;
+      const capturedAt = new Date(`${row.chartDate}T${String(row.chartHour).padStart(2, "0")}:00:00+09:00`);
+      entries.push({
+        id: `manual-hourly:${row.id}`,
+        snapshotId: row.id,
+        capturedAt: capturedAt.toISOString(),
+        songId: track.songId,
+        title: track.title,
+        artists: track.artists,
+        album: "",
+        imageUrl: "",
+        chartKey,
+        chartLabel: row.songId ? HISTORY_CHARTS.find((chart) => chart.key === chartKey)!.label : `Genie Hot 100 · ${row.periodDays}d`,
+        rank: row.rank,
+        previousRank: null,
+        rankDelta: null,
+        melonMovement: null,
+        peakRank: null,
+        officialTime: `${String(row.chartHour).padStart(2, "0")}:00 KST`,
+      });
+    }
+
+    if (charts.includes("day")) {
+      for (const row of genieDailyRows) {
+        const capturedAt = new Date(`${row.chartDate}T00:00:00+09:00`);
+        entries.push({
+          id: `manual-genie-daily:${row.id}`,
+          snapshotId: row.id,
+          capturedAt: capturedAt.toISOString(),
+          songId: noProblemTrack.songId,
+          title: noProblemTrack.title,
+          artists: noProblemTrack.artists,
+          album: "",
+          imageUrl: "",
+          chartKey: "day",
+          chartLabel: "Daily",
+          rank: row.rank,
+          previousRank: null,
+          rankDelta: null,
+          melonMovement: null,
+          peakRank: null,
+          officialTime: row.chartDate,
+        });
+      }
+
+      for (const row of trackDailyRows) {
+        const track = tracksById.get(row.songId) ?? {
+          songId: row.songId,
+          title: "Untitled track",
+          artists: [],
+        };
+        const capturedAt = new Date(`${row.chartDate}T00:00:00+09:00`);
+        entries.push({
+          id: `manual-track-daily:${row.id}`,
+          snapshotId: row.id,
+          capturedAt: capturedAt.toISOString(),
+          songId: track.songId,
+          title: track.title,
+          artists: track.artists,
+          album: "",
+          imageUrl: "",
+          chartKey: "day",
+          chartLabel: "Daily",
+          rank: row.rank,
+          previousRank: null,
+          rankDelta: null,
+          melonMovement: null,
+          peakRank: null,
+          officialTime: row.chartDate,
+        });
+      }
+    }
+  }
 
   for (const snapshot of snapshots) {
     for (const track of snapshot.payload?.tracks ?? []) {

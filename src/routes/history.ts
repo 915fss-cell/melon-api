@@ -110,6 +110,7 @@ history.get("/", async (c) => {
     pageSize,
     snapshotMode: Boolean(selectedAt),
     snapshotAt: selectedAt ?? undefined,
+    includeManualEntries: Boolean(selectedDay),
   });
   return c.json(data, 200, { "Cache-Control": "no-store" });
 });
