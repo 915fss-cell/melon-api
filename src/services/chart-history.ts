@@ -149,7 +149,7 @@ async function readLatestPlaylistTracks() {
     .orderBy(desc(liveFilterSnapshots.capturedAt), desc(liveFilterSnapshots.id))
     .limit(1);
   const seen = new Set<string>();
-  const tracks: Array<{ songId: string; title: string; artists: string[] }> = [];
+  const tracks: Array<{ songId: string; title: string; artists: string[]; albumId: string | null; imageUrl: string }> = [];
 
   for (const track of snapshot?.payload?.tracks ?? []) {
     if (!track.songId || seen.has(track.songId)) continue;
@@ -158,6 +158,8 @@ async function readLatestPlaylistTracks() {
       songId: track.songId,
       title: track.title || "Untitled track",
       artists: Array.isArray(track.artists) ? track.artists.filter(Boolean) : [],
+      albumId: typeof track.albumId === "string" ? track.albumId : null,
+      imageUrl: typeof track.imageUrl === "string" ? track.imageUrl : "",
     });
   }
 

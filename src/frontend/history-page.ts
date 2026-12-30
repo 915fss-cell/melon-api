@@ -8,7 +8,7 @@ export const historyPage = `<!doctype html>
     <title>Chart History — Melon Charts</title>
     <link rel="preconnect" href="https://cdnimg.melon.co.kr" crossorigin />
     <link rel="stylesheet" href="/app.css?v=5" />
-    <link rel="stylesheet" href="/history.css?v=5" />
+    <link rel="stylesheet" href="/history.css?v=6" />
   </head>
   <body>
     <div class="app-shell">
@@ -88,7 +88,8 @@ export const historyPage = `<!doctype html>
               </section>
 
               <section id="selected-song-panel" class="history-detail-panel" aria-labelledby="selected-song-title" hidden>
-                <div class="detail-heading">
+                <div class="detail-heading selected-song-detail-heading">
+                  <img id="selected-song-cover" class="selected-song-cover" alt="" hidden />
                   <div><div class="section-overline">FULL CHART TIMELINE</div><h2 id="selected-song-title">Track history</h2><p id="selected-song-caption">Saved positions across every chart.</p></div>
                   <button id="show-selected-day" class="return-day-button" type="button" hidden>Return to selected day</button>
                 </div>
@@ -109,6 +110,6 @@ export const historyPage = `<!doctype html>
         </div>
       </main>
     </div>
-    <script type="module" src="/history.js?v=4"></script>
+    <script type="module" src="/history.js?v=5"></script>
   </body>
 </html>`;
