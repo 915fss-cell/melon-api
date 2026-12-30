@@ -301,6 +301,13 @@ export async function getChartHistory(options: ChartHistoryOptions) {
   const genieTrack = options.songId
     ? playlistTracks.find((track) => track.songId === options.songId && track.title.trim().toLocaleUpperCase() === "GENIE")
     : undefined;
+  const noProblemTrack = options.songId
+    ? playlistTracks.find((track) =>
+        track.songId === options.songId &&
+        /\bNO PROBLEM\b/i.test(track.title) &&
+        /\bFELIX\b/i.test(track.title),
+      )
+    : undefined;
   if (genieTrack) {
     const genieRanks = await db
       .select()
@@ -330,36 +337,6 @@ export async function getChartHistory(options: ChartHistoryOptions) {
         officialTime: `${String(row.chartHour).padStart(2, "0")}:00 KST`,
       });
     }
-    if (charts.includes("day")) {
-      const dailyRanks = await db
-        .select()
-        .from(genieDailyChartRanks)
-        .orderBy(asc(genieDailyChartRanks.chartDate));
-      const fromDateKst = new Date(options.from.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      const toDateKst = new Date(options.toExclusive.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      for (const row of dailyRanks) {
-        if (row.chartDate < fromDateKst || row.chartDate >= toDateKst) continue;
-        const capturedAt = new Date(`${row.chartDate}T00:00:00+09:00`);
-        entries.push({
-          id: `genie-daily:${row.id}`,
-          snapshotId: row.id,
-          capturedAt: capturedAt.toISOString(),
-          songId: genieTrack.songId,
-          title: genieTrack.title,
-          artists: genieTrack.artists,
-          album: "",
-          imageUrl: "",
-          chartKey: "day",
-          chartLabel: "Genie Daily",
-          rank: row.rank,
-          previousRank: null,
-          rankDelta: null,
-          melonMovement: null,
-          peakRank: null,
-          officialTime: row.chartDate,
-        });
-      }
-    }
     for (const chartKey of ["day", "hot100_30", "hot100_100"] as const) {
       const genieEntries = entries
         .filter((entry) => entry.chartLabel.startsWith("Genie ") && entry.chartKey === chartKey)
@@ -370,6 +347,46 @@ export async function getChartHistory(options: ChartHistoryOptions) {
         current.previousRank = previous.rank;
         current.rankDelta = previous.rank - current.rank;
       }
+    }
+  }
+
+  if (noProblemTrack && charts.includes("day")) {
+    const dailyRanks = await db
+      .select()
+      .from(genieDailyChartRanks)
+      .orderBy(asc(genieDailyChartRanks.chartDate));
+    const fromDateKst = new Date(options.from.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const toDateKst = new Date(options.toExclusive.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    for (const row of dailyRanks) {
+      if (row.chartDate < fromDateKst || row.chartDate >= toDateKst) continue;
+      const capturedAt = new Date(`${row.chartDate}T00:00:00+09:00`);
+      entries.push({
+        id: `genie-daily:${row.id}`,
+        snapshotId: row.id,
+        capturedAt: capturedAt.toISOString(),
+        songId: noProblemTrack.songId,
+        title: noProblemTrack.title,
+        artists: noProblemTrack.artists,
+        album: "",
+        imageUrl: "",
+        chartKey: "day",
+        chartLabel: "No Problem Daily",
+        rank: row.rank,
+        previousRank: null,
+        rankDelta: null,
+        melonMovement: null,
+        peakRank: null,
+        officialTime: row.chartDate,
+      });
+    }
+    const noProblemDailyEntries = entries
+      .filter((entry) => entry.chartLabel === "No Problem Daily")
+      .sort((left, right) => left.capturedAt.localeCompare(right.capturedAt));
+    for (let index = 1; index < noProblemDailyEntries.length; index += 1) {
+      const previous = noProblemDailyEntries[index - 1]!;
+      const current = noProblemDailyEntries[index]!;
+      current.previousRank = previous.rank;
+      current.rankDelta = previous.rank - current.rank;
     }
   }
 
