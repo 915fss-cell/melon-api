@@ -13,6 +13,9 @@ const todayString = today.toISOString().slice(0, 10);
 const state = {
   dates: new Map(),
   songs: [],
+  artworkRequests: new Map(),
+  selectedDayData: null,
+  selectedTrackData: null,
   month: todayString.slice(0, 7),
   selectedDay: params.get('date') || '',
   selectedTrack: params.get('track') || '',
@@ -25,6 +28,11 @@ const state = {
 };
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>\"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[char]));
+}
+function songCoverMarkup(imageUrl) {
+  return imageUrl
+    ? '<img class="history-row-cover" src="' + escapeHtml(imageUrl) + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
+    : '<span class="history-row-cover history-row-cover-fallback" aria-hidden="true">♪</span>';
 }
 function pad(value) { return String(value).padStart(2, '0'); }
 function dateString(year, month, day) { return year + '-' + pad(month + 1) + '-' + pad(day); }
@@ -103,6 +111,34 @@ function setMonthOffset(offset) {
   state.month = date.getFullYear() + '-' + pad(date.getMonth() + 1);
   renderCalendar();
 }
+async function hydrateSongArtwork() {
+  const albumIds = [...new Set(state.songs.filter((song) => !song.imageUrl && song.albumId).map((song) => song.albumId))];
+  await Promise.all(albumIds.map(async (albumId) => {
+    let request = state.artworkRequests.get(albumId);
+    if (!request) {
+      request = fetch('/api/album/' + encodeURIComponent(albumId), { headers: { Accept: 'application/json' } })
+        .then(async (response) => {
+          const data = await response.json();
+          return response.ok && typeof data.imageUrl === 'string' ? data.imageUrl : '';
+        })
+        .catch(() => '');
+      state.artworkRequests.set(albumId, request);
+    }
+    const imageUrl = await request;
+    if (!imageUrl) return;
+    let changed = false;
+    state.songs.forEach((song) => {
+      if (song.albumId === albumId && !song.imageUrl) {
+        song.imageUrl = imageUrl;
+        changed = true;
+      }
+    });
+    if (!changed) return;
+    renderSongs();
+    if (state.selectedDayData) renderDay(state.selectedDayData);
+    if (state.selectedTrackData) renderTrack(state.selectedTrackData);
+  }));
+}
 function renderSongs() {
   const query = $('#playlist-search').value.trim().toLocaleLowerCase();
   const songs = state.songs.filter((song) => [song.title, ...(song.artists || [])].join(' ').toLocaleLowerCase().includes(query));
@@ -125,6 +161,7 @@ function setActivePanel(panel) {
 }
 function renderDay(data) {
   setActivePanel('day');
+  state.selectedDayData = data;
   const selectedChart = chartOptions.find((chart) => chart.key === state.selectedDayChart) || chartOptions[0];
   $('#selected-day-title').textContent = formatDate(state.selectedDay + 'T12:00:00+09:00', { year: 'numeric', month: 'long', day: 'numeric' });
   $('#selected-day-caption').textContent = selectedChart.label + ' positions captured on this day · Korea Standard Time.';
@@ -136,7 +173,11 @@ function renderDay(data) {
   const hasRows = rows.length > 0;
   $('#selected-day-table-wrap').hidden = !hasRows;
   $('#selected-day-state').textContent = hasRows ? '' : 'No ranked positions were saved for ' + selectedChart.label + ' on this date.';
-  $('#selected-day-rows').innerHTML = rows.map((row) => '<tr><td><strong>' + escapeHtml(formatDate(row.capturedAt, { hour: 'numeric', minute: '2-digit' })) + '</strong><span>KST</span></td><td><strong class="history-data-rank">#' + escapeHtml(row.rank) + '</strong></td><td><button class="day-song-link" type="button" data-song-id="' + escapeHtml(row.songId) + '"><strong>' + escapeHtml(row.title || 'Untitled track') + '</strong><span>' + escapeHtml((row.artists || []).join(', ') || 'Artist not listed') + '</span></button></td></tr>').join('');
+  $('#selected-day-rows').innerHTML = rows.map((row) => {
+    const playlistSong = state.songs.find((song) => song.songId === row.songId);
+    const coverUrl = row.imageUrl || playlistSong?.imageUrl || '';
+    return '<tr><td><strong>' + escapeHtml(formatDate(row.capturedAt, { hour: 'numeric', minute: '2-digit' })) + '</strong><span>KST</span></td><td><strong class="history-data-rank">#' + escapeHtml(row.rank) + '</strong></td><td><button class="day-song-link" type="button" data-song-id="' + escapeHtml(row.songId) + '">' + songCoverMarkup(coverUrl) + '<span class="day-song-copy"><strong>' + escapeHtml(row.title || 'Untitled track') + '</strong><span>' + escapeHtml((row.artists || []).join(', ') || 'Artist not listed') + '</span></span></button></td></tr>';
+  }).join('');
   const pagination = $('#selected-day-pagination');
   pagination.hidden = !hasRows || data.pageCount <= 1;
   $('#selected-day-page-status').textContent = 'Page ' + data.page + ' of ' + Math.max(1, data.pageCount);
@@ -189,11 +230,20 @@ function hideChartTooltip(svg) {
 }
 function renderTrack(data) {
   setActivePanel('track');
+  state.selectedTrackData = data;
   const song = state.songs.find((item) => item.songId === state.selectedTrack) || (data.trackSeries || [])[0];
   const series = Array.isArray(data.trackSeries) ? data.trackSeries : [];
   const selectedChart = chartOptions.find((chart) => chart.key === state.selectedTrackChart) || chartOptions[0];
   const selectedSeries = series.filter((entry) => entry.chartKey === selectedChart.key);
   $('#selected-song-title').textContent = song?.title || 'Track history';
+  const cover = $('#selected-song-cover');
+  if (song?.imageUrl) {
+    cover.src = song.imageUrl;
+    cover.hidden = false;
+  } else {
+    cover.removeAttribute('src');
+    cover.hidden = true;
+  }
   $('#selected-song-caption').textContent = (song?.artists || []).join(', ') + (song?.artists?.length ? ' · ' : '') + selectedChart.label + ' history.';
   $('#show-selected-day').hidden = !state.selectedDay;
   $('#selected-song-chart-list').innerHTML = chartOptions.map((chart) => '<button type="button" data-track-chart="' + chart.key + '" aria-pressed="' + (chart.key === state.selectedTrackChart) + '">' + escapeHtml(chart.label) + '</button>').join('');
@@ -217,6 +267,7 @@ async function loadPlaylistSongs() {
   const data = await requestJson(historyUrl(from, to, '', 1));
   state.songs = Array.isArray(data.playlistTracks) ? data.playlistTracks : [];
   renderSongs();
+  void hydrateSongArtwork();
 }
 async function loadSelectedDay(page) {
   if (!state.selectedDay) return;
@@ -230,8 +281,10 @@ async function loadSelectedDay(page) {
     const data = await requestJson(historyUrl('', '', '', state.dayPage, state.selectedDay, state.selectedDayChart));
     if (requestId !== state.requestId) return;
     state.songs = Array.isArray(data.playlistTracks) ? data.playlistTracks : state.songs;
+    state.selectedTrackData = null;
     renderSongs();
     renderDay(data);
+    void hydrateSongArtwork();
   } catch (error) {
     if (requestId !== state.requestId) return;
     $('#selected-day-state').textContent = error instanceof Error ? error.message : 'Could not load this saved date.';
@@ -249,14 +302,18 @@ async function loadSelectedTrack() {
     const data = await requestJson(historyUrl('2000-01-01', todayString, state.selectedTrack, 1, '', state.selectedTrackChart));
     if (requestId !== state.requestId) return;
     state.songs = Array.isArray(data.playlistTracks) ? data.playlistTracks : state.songs;
+    state.selectedDayData = null;
     renderSongs();
     renderTrack(data);
+    void hydrateSongArtwork();
   } catch (error) {
     if (requestId !== state.requestId) return;
     $('#selected-song-state').textContent = error instanceof Error ? error.message : 'Could not load this song’s history.';
   }
 }
 function selectDate(date) {
+  state.selectedDayData = null;
+  state.selectedTrackData = null;
   state.selectedDay = date;
   state.selectedTrack = '';
   state.dayPage = 1;
@@ -266,6 +323,8 @@ function selectDate(date) {
 }
 function selectTrack(songId) {
   if (!songId) return;
+  state.selectedDayData = null;
+  state.selectedTrackData = null;
   state.selectedTrack = songId;
   renderSongs();
   loadSelectedTrack();
