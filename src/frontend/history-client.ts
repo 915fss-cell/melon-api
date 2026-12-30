@@ -69,14 +69,20 @@ function renderCalendar() {
   $('#history-calendar-grid').innerHTML = Array.from({ length: leading }, () => '<span class="calendar-empty-day" aria-hidden="true"></span>').join('') + Array.from({ length: dayCount }, (_, index) => {
     const day = index + 1;
     const date = dateString(year, month, day);
-    const snapshots = state.dates.get(date) || 0;
-    const hasData = snapshots > 0;
+    const counts = state.dates.get(date) || { snapshotCount: 0, manualEntryCount: 0 };
+    const snapshots = counts.snapshotCount || 0;
+    const manualEntries = counts.manualEntryCount || 0;
+    const entryCount = snapshots + manualEntries;
+    const hasData = entryCount > 0;
     const selected = date === state.selectedDay;
-    return '<button class="calendar-day' + (hasData ? ' has-data' : ' no-data') + (selected ? ' is-selected' : '') + '" type="button" data-history-date="' + date + '"' + (hasData ? ' aria-label="' + date + ', ' + snapshots + (snapshots === 1 ? ' saved snapshot' : ' saved snapshots') + '" aria-pressed="' + selected + '"' : ' aria-label="' + date + ', no saved snapshots" disabled') + '><span class="calendar-day-number">' + day + '</span>' + (hasData ? '<span class="calendar-day-count">' + snapshots + '</span>' : '') + '</button>';
+    const descriptions = [];
+    if (snapshots) descriptions.push(snapshots + (snapshots === 1 ? ' saved snapshot' : ' saved snapshots'));
+    if (manualEntries) descriptions.push(manualEntries + (manualEntries === 1 ? ' manual chart entry' : ' manual chart entries'));
+    return '<button class="calendar-day' + (hasData ? ' has-data' : ' no-data') + (selected ? ' is-selected' : '') + '" type="button" data-history-date="' + date + '"' + (hasData ? ' aria-label="' + date + ', ' + descriptions.join(', ') + '" aria-pressed="' + selected + '"' : ' aria-label="' + date + ', no saved chart history" disabled') + '><span class="calendar-day-number">' + day + '</span>' + (hasData ? '<span class="calendar-day-count">' + entryCount + '</span>' : '') + '</button>';
   }).join('');
   const count = Array.from(state.dates.keys()).filter((date) => date.startsWith(state.month)).length;
   $('#calendar-month-count').textContent = count + (count === 1 ? ' day with saved data' : ' days with saved data');
-  $('#calendar-state').textContent = state.dates.size ? 'Select any marked date to view all chart positions captured that day.' : 'No saved chart snapshots are available yet.';
+  $('#calendar-state').textContent = state.dates.size ? 'Select any marked date to view the chart history available for that day.' : 'No chart history is available yet.';
   $('#calendar-previous').disabled = state.month <= '2000-01';
   $('#calendar-next').disabled = state.month >= todayString.slice(0, 7);
 }
@@ -110,14 +116,17 @@ function renderDay(data) {
   setActivePanel('day');
   $('#selected-day-title').textContent = formatDate(state.selectedDay + 'T12:00:00+09:00', { year: 'numeric', month: 'long', day: 'numeric' });
   $('#selected-day-caption').textContent = 'Every available chart position captured on this day · Korea Standard Time.';
-  const snapshotCount = state.dates.get(state.selectedDay) || 0;
-  $('#selected-day-total').textContent = snapshotCount + (snapshotCount === 1 ? ' snapshot · ' : ' snapshots · ') + data.total + ' ranked positions';
+  const dayCounts = state.dates.get(state.selectedDay) || { snapshotCount: 0, manualEntryCount: 0 };
+  const snapshotCount = dayCounts.snapshotCount || 0;
+  $('#selected-day-total').textContent = data.total + ' ranked positions' + (snapshotCount ? ' · ' + snapshotCount + (snapshotCount === 1 ? ' live snapshot' : ' live snapshots') : '');
   const rows = data.rows || [];
   const hasRows = rows.length > 0;
   $('#selected-day-table-wrap').hidden = !hasRows;
-  $('#selected-day-state').textContent = hasRows ? '' : snapshotCount
-    ? snapshotCount + ' snapshots were saved on this day, but none include ranked chart positions.'
-    : 'No chart positions were saved on this date.';
+  $('#selected-day-state').textContent = hasRows ? '' : dayCounts.manualEntryCount
+    ? 'Manual chart entries are recorded on this day, but none match the selected history filters.'
+    : snapshotCount
+      ? snapshotCount + ' snapshots were saved on this day, but none include ranked chart positions.'
+      : 'No chart positions were saved on this date.';
   $('#selected-day-rows').innerHTML = rows.map((row) => '<tr><td><strong>' + escapeHtml(formatDate(row.capturedAt, { hour: 'numeric', minute: '2-digit' })) + '</strong><span>KST</span></td><td>' + escapeHtml(row.chartLabel) + '</td><td><strong class="history-data-rank">#' + escapeHtml(row.rank) + '</strong></td><td><button class="day-song-link" type="button" data-song-id="' + escapeHtml(row.songId) + '"><strong>' + escapeHtml(row.title || 'Untitled track') + '</strong><span>' + escapeHtml((row.artists || []).join(', ') || 'Artist not listed') + '</span></button></td></tr>').join('');
   const pagination = $('#selected-day-pagination');
   pagination.hidden = !hasRows || data.pageCount <= 1;
@@ -229,7 +238,7 @@ function selectTrack(songId) {
 async function initialize() {
   try {
     const calendar = await requestJson('/api/playlist/history/calendar');
-    state.dates = new Map((calendar.dates || []).map((item) => [item.date, item.snapshotCount]));
+    state.dates = new Map((calendar.dates || []).map((item) => [item.date, { snapshotCount: Number(item.snapshotCount) || 0, manualEntryCount: Number(item.manualEntryCount) || 0 }]));
     $('#history-date-count').textContent = state.dates.size + (state.dates.size === 1 ? ' saved day' : ' saved days');
     const requestedDate = state.selectedDay;
     if (requestedDate && !state.dates.has(requestedDate)) state.selectedDay = '';
