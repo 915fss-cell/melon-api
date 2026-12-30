@@ -2,6 +2,8 @@ name: Live Filter snapshot
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "15 * * * *"
 
 permissions:
   contents: read
@@ -17,9 +19,9 @@ jobs:
           set -euo pipefail
           response="$(curl --fail-with-body --silent --show-error --retry 3 --retry-delay 10 --connect-timeout 15 --max-time 240 "https://melon-api-orcin.vercel.app/api/playlist/live-filter")"
           printf '%s' "$response" | jq -e '
-            if .snapshotSaved == true then
-              { snapshotSaved, updatedAt, trackCount: (.tracks | length), unavailableCharts }
+            if .snapshotStatus == "saved" or .snapshotStatus == "duplicate" then
+              { snapshotStatus, snapshotSaved, updatedAt, trackCount: (.tracks | length), unavailableCharts }
             else
-              error("Live Filter snapshot was not saved")
+              error("Live Filter snapshot status was not successful: \(.snapshotStatus // "missing")")
             end
           '
