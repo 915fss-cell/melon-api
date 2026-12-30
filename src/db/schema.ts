@@ -28,6 +28,7 @@ export const genieHot100HourlyRanks = pgTable(
   {
     id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
     periodDays: smallint("period_days").notNull(),
+    songId: text("song_id"),
     chartDate: date("chart_date", { mode: "string" }).notNull(),
     chartHour: smallint("chart_hour").notNull(),
     rank: smallint("rank").notNull(),

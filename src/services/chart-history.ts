@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { genieDailyChartRanks, genieHot100HourlyRanks, liveFilterSnapshots } from "../db/schema.js";
 import { findNearestChartSnapshot } from "./snapshot-selection.js";
@@ -307,10 +307,14 @@ export async function getChartHistory(options: ChartHistoryOptions) {
         /\bNO PROBLEM\b/i.test(track.title),
       )
     : undefined;
+  const unfairTrack = options.songId
+    ? playlistTracks.find((track) => track.songId === options.songId && /\bUNFAIR\b/i.test(track.title))
+    : undefined;
   if (genieTrack) {
     const genieRanks = await db
       .select()
       .from(genieHot100HourlyRanks)
+      .where(isNull(genieHot100HourlyRanks.songId))
       .orderBy(asc(genieHot100HourlyRanks.chartDate), asc(genieHot100HourlyRanks.chartHour));
     for (const row of genieRanks) {
       const chartKey: LiveChartKey = row.periodDays === 30 ? "hot100_30" : "hot100_100";
@@ -349,6 +353,51 @@ export async function getChartHistory(options: ChartHistoryOptions) {
     }
   }
 
+  if (unfairTrack) {
+    const unfairRanks = await db
+      .select()
+      .from(genieHot100HourlyRanks)
+      .where(eq(genieHot100HourlyRanks.songId, unfairTrack.songId))
+      .orderBy(asc(genieHot100HourlyRanks.chartDate), asc(genieHot100HourlyRanks.chartHour));
+
+    for (const row of unfairRanks) {
+      const chartKey: LiveChartKey = row.periodDays === 30 ? "hot100_30" : "hot100_100";
+      if (!charts.includes(chartKey)) continue;
+      const capturedAt = new Date(`${row.chartDate}T${String(row.chartHour).padStart(2, "0")}:00:00+09:00`);
+      if (capturedAt < options.from || capturedAt >= options.toExclusive) continue;
+      entries.push({
+        id: `unfair:${row.id}`,
+        snapshotId: row.id,
+        capturedAt: capturedAt.toISOString(),
+        songId: unfairTrack.songId,
+        title: unfairTrack.title,
+        artists: unfairTrack.artists,
+        album: "",
+        imageUrl: "",
+        chartKey,
+        chartLabel: HISTORY_CHARTS.find((chart) => chart.key === chartKey)!.label,
+        rank: row.rank,
+        previousRank: null,
+        rankDelta: null,
+        melonMovement: null,
+        peakRank: null,
+        officialTime: `${String(row.chartHour).padStart(2, "0")}:00 KST`,
+      });
+    }
+
+    for (const chartKey of ["hot100_30", "hot100_100"] as const) {
+      const unfairEntries = entries
+        .filter((entry) => entry.songId === unfairTrack.songId && entry.chartKey === chartKey)
+        .sort((left, right) => left.capturedAt.localeCompare(right.capturedAt));
+      for (let index = 1; index < unfairEntries.length; index += 1) {
+        const previous = unfairEntries[index - 1]!;
+        const current = unfairEntries[index]!;
+        current.previousRank = previous.rank;
+        current.rankDelta = previous.rank - current.rank;
+      }
+    }
+  }
+
   if (noProblemTrack && charts.includes("day")) {
     const dailyRanks = await db
       .select()
@@ -369,7 +418,7 @@ export async function getChartHistory(options: ChartHistoryOptions) {
         album: "",
         imageUrl: "",
         chartKey: "day",
-        chartLabel: "No Problem Daily",
+        chartLabel: "Daily",
         rank: row.rank,
         previousRank: null,
         rankDelta: null,
@@ -379,7 +428,7 @@ export async function getChartHistory(options: ChartHistoryOptions) {
       });
     }
     const noProblemDailyEntries = entries
-      .filter((entry) => entry.chartLabel === "No Problem Daily")
+      .filter((entry) => entry.chartLabel === "Daily")
       .sort((left, right) => left.capturedAt.localeCompare(right.capturedAt));
     for (let index = 1; index < noProblemDailyEntries.length; index += 1) {
       const previous = noProblemDailyEntries[index - 1]!;
