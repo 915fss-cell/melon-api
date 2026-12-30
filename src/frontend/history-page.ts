@@ -31,14 +31,14 @@ export const historyPage = `<!doctype html>
             <div>
               <div class="eyebrow"><span class="eyebrow-line"></span>THE PLAYLIST ARCHIVE</div>
               <h1 id="page-title">Chart <em>History</em></h1>
-              <p class="intro-copy">Pick a saved day to revisit the snapshot, or choose a playlist song to follow its full chart timeline.</p>
+              <p class="intro-copy">Choose a saved date to revisit its available chart positions, or choose a playlist song to follow its full chart timeline.</p>
             </div>
             <div class="history-intro-note"><span class="live-dot" aria-hidden="true"></span><span id="history-date-count">Loading saved dates…</span></div>
           </section>
 
           <section class="history-calendar" aria-labelledby="calendar-title">
             <div class="history-calendar-heading">
-              <div><div class="section-overline">SAVED SNAPSHOTS · KST</div><h2 id="calendar-title">Browse by date</h2></div>
+              <div><div class="section-overline">CHART HISTORY · KST</div><h2 id="calendar-title">Browse by date</h2></div>
               <div class="calendar-controls">
                 <button id="calendar-previous" type="button" aria-label="Previous month">‹</button>
                 <strong id="calendar-month-label" aria-live="polite">—</strong>
@@ -48,7 +48,7 @@ export const historyPage = `<!doctype html>
             </div>
             <div class="history-calendar-weekdays" aria-hidden="true"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div>
             <div id="history-calendar-grid" class="history-calendar-grid" aria-label="Saved chart dates"></div>
-            <div class="history-calendar-legend"><span class="calendar-legend-dot" aria-hidden="true"></span><span>Saved snapshot</span><span class="calendar-legend-count" id="calendar-month-count">—</span></div>
+            <div class="history-calendar-legend"><span class="calendar-legend-dot" aria-hidden="true"></span><span>Chart history available</span><span class="calendar-legend-count" id="calendar-month-count">—</span></div>
             <p id="calendar-state" class="history-calendar-state" role="status" aria-live="polite">Loading the saved-date calendar…</p>
           </section>
 
@@ -70,7 +70,7 @@ export const historyPage = `<!doctype html>
 
               <section id="selected-day-panel" class="history-detail-panel" aria-labelledby="selected-day-title" hidden>
                 <div class="detail-heading">
-                  <div><div class="section-overline">SAVED SNAPSHOT</div><h2 id="selected-day-title">Chart positions</h2><p id="selected-day-caption">All positions captured on this day.</p></div>
+                  <div><div class="section-overline">SAVED CHART HISTORY</div><h2 id="selected-day-title">Chart positions</h2><p id="selected-day-caption">All positions captured on this day.</p></div>
                   <span id="selected-day-total" class="detail-total"></span>
                 </div>
                 <div id="selected-day-state" class="history-detail-state" role="status" aria-live="polite"></div>
@@ -103,7 +103,7 @@ export const historyPage = `<!doctype html>
             </section>
           </section>
 
-          <footer class="page-footer"><span>Made for the love of music.</span><span>Historical data from saved scraper snapshots · <a href="/live-filter">Live Filter</a></span></footer>
+          <footer class="page-footer"><span>Made for the love of music.</span><span>Historical data from saved chart records · <a href="/live-filter">Live Filter</a></span></footer>
         </div>
       </main>
     </div>

@@ -25,21 +25,53 @@ type RankMovement = LiveChartPosition["movement"];
 
 export async function getChartHistoryCalendar() {
   const dateExpression = sql<string>`to_char(${liveFilterSnapshots.capturedAt} AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD')`;
-  const rows = await db
-    .select({ date: dateExpression, snapshotCount: count() })
-    .from(liveFilterSnapshots)
-    .where(
-      and(
-        eq(liveFilterSnapshots.playlistId, playlistId),
-        sql`jsonb_path_exists(${liveFilterSnapshots.payload}, '$.tracks[*].positions.* ? (@.rank like_regex "^[1-9][0-9]*$")')`,
-      ),
-    )
-    .groupBy(dateExpression)
-    .orderBy(dateExpression);
+  const [snapshotRows, genieDailyRows, genieHourlyRows, trackDailyRows] = await Promise.all([
+    db
+      .select({ date: dateExpression, snapshotCount: count() })
+      .from(liveFilterSnapshots)
+      .where(
+        and(
+          eq(liveFilterSnapshots.playlistId, playlistId),
+          sql`jsonb_path_exists(${liveFilterSnapshots.payload}, '$.tracks[*].positions.* ? (@.rank like_regex "^[1-9][0-9]*$")')`,
+        ),
+      )
+      .groupBy(dateExpression),
+    db
+      .select({ date: genieDailyChartRanks.chartDate, manualEntryCount: count() })
+      .from(genieDailyChartRanks)
+      .where(gt(genieDailyChartRanks.rank, 0))
+      .groupBy(genieDailyChartRanks.chartDate),
+    db
+      .select({ date: genieHot100HourlyRanks.chartDate, manualEntryCount: count() })
+      .from(genieHot100HourlyRanks)
+      .where(gt(genieHot100HourlyRanks.rank, 0))
+      .groupBy(genieHot100HourlyRanks.chartDate),
+    db
+      .select({ date: trackDailyChartRanks.chartDate, manualEntryCount: count() })
+      .from(trackDailyChartRanks)
+      .where(gt(trackDailyChartRanks.rank, 0))
+      .groupBy(trackDailyChartRanks.chartDate),
+  ]);
+  const dates = new Map<string, { snapshotCount: number; manualEntryCount: number }>();
+
+  for (const { date, snapshotCount } of snapshotRows) {
+    dates.set(date, { snapshotCount, manualEntryCount: 0 });
+  }
+  for (const rows of [genieDailyRows, genieHourlyRows, trackDailyRows]) {
+    for (const { date, manualEntryCount } of rows) {
+      const existing = dates.get(date) ?? { snapshotCount: 0, manualEntryCount: 0 };
+      existing.manualEntryCount += manualEntryCount;
+      dates.set(date, existing);
+    }
+  }
+
+  const sortedDates = Array.from(dates, ([date, counts]) => ({ date, ...counts })).sort(
+    (left, right) => left.date.localeCompare(right.date),
+  );
 
   return {
-    dates: rows.map(({ date, snapshotCount }) => ({ date, snapshotCount })),
-    latestDate: rows.length ? rows[rows.length - 1]!.date : null,
+    dates: sortedDates,
+    latestDate: sortedDates.length ? sortedDates[sortedDates.length - 1]!.date : null,
   };
 }
 
