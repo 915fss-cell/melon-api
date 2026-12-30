@@ -1,6 +1,11 @@
 import { and, asc, count, desc, eq, gt, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { genieDailyChartRanks, genieHot100HourlyRanks, liveFilterSnapshots } from "../db/schema.js";
+import {
+  genieDailyChartRanks,
+  genieHot100HourlyRanks,
+  liveFilterSnapshots,
+  trackDailyChartRanks,
+} from "../db/schema.js";
 import { findNearestChartSnapshot } from "./snapshot-selection.js";
 import type { LiveChartKey, LiveChartPosition, LiveFilterData } from "./playlist.js";
 
@@ -310,7 +315,9 @@ export async function getChartHistory(options: ChartHistoryOptions) {
   const historyTrack = options.songId
     ? playlistTracks.find((track) =>
         track.songId === options.songId &&
-        (/\bUNFAIR\b/i.test(track.title) || track.title.trim().toLocaleUpperCase() === "REV IT UP"),
+        (/\bUNFAIR\b/i.test(track.title) ||
+          track.title.trim().toLocaleUpperCase() === "REV IT UP" ||
+          track.title.trim().toLocaleUpperCase() === "SLOW IT DOWN"),
       )
     : undefined;
   if (genieTrack) {
@@ -388,7 +395,39 @@ export async function getChartHistory(options: ChartHistoryOptions) {
       });
     }
 
-    for (const chartKey of ["hot100_30", "hot100_100"] as const) {
+    if (charts.includes("day")) {
+      const dailyRanks = await db
+        .select()
+        .from(trackDailyChartRanks)
+        .where(eq(trackDailyChartRanks.songId, historyTrack.songId))
+        .orderBy(asc(trackDailyChartRanks.chartDate));
+      const fromDateKst = new Date(options.from.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const toDateKst = new Date(options.toExclusive.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      for (const row of dailyRanks) {
+        if (row.chartDate < fromDateKst || row.chartDate >= toDateKst) continue;
+        const capturedAt = new Date(`${row.chartDate}T00:00:00+09:00`);
+        entries.push({
+          id: `track-daily:${row.id}`,
+          snapshotId: row.id,
+          capturedAt: capturedAt.toISOString(),
+          songId: historyTrack.songId,
+          title: historyTrack.title,
+          artists: historyTrack.artists,
+          album: "",
+          imageUrl: "",
+          chartKey: "day",
+          chartLabel: "Daily",
+          rank: row.rank,
+          previousRank: null,
+          rankDelta: null,
+          melonMovement: null,
+          peakRank: null,
+          officialTime: row.chartDate,
+        });
+      }
+    }
+
+    for (const chartKey of ["day", "hot100_30", "hot100_100"] as const) {
       const unfairEntries = entries
         .filter((entry) => entry.songId === historyTrack.songId && entry.chartKey === chartKey)
         .sort((left, right) => left.capturedAt.localeCompare(right.capturedAt));

@@ -23,6 +23,19 @@ export const genieDailyChartRanks = pgTable(
   (table) => [uniqueIndex("genie_daily_chart_ranks_chart_date_unique").on(table.chartDate)],
 );
 
+export const trackDailyChartRanks = pgTable(
+  "track_daily_chart_ranks",
+  {
+    id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+    songId: text("song_id").notNull(),
+    chartDate: date("chart_date", { mode: "string" }).notNull(),
+    rank: smallint("rank").notNull(),
+    sourceImage: text("source_image").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("track_daily_chart_ranks_song_date_unique").on(table.songId, table.chartDate)],
+);
+
 export const genieHot100HourlyRanks = pgTable(
   "genie_hot100_hourly_ranks",
   {
